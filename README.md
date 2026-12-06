@@ -12,10 +12,95 @@ Escolha **um** dos perfis (Eclipse: *Run Configurations → Arguments → VM arg
 |---|---|---|---|
 | H2 (teste rápido, sem instalar nada) | `-Dspring.profiles.active=h2` | memória (some ao parar) | — |
 | MySQL local | *(nenhum)* | MySQL em `localhost:3306` (`root`/`root` por padrão) | variáveis `PLM_DB_USER`, `PLM_DB_PASSWORD` |
-| **AWS Aurora/RDS** | `-Dspring.profiles.active=aws` | Aurora MySQL | **`docs/AWS.md`** e `.env.example` |
+| **AWS Aurora/RDS** | `-Dspring.profiles.active=aws` | Aurora MySQL | seção **Conectando ao Amazon Aurora** abaixo |
 
 Depois abra <http://localhost:8080>. Login inicial do ADM geral: **admin@admin / 123admin**
 (no perfil `aws` a senha vem obrigatoriamente de `PLM_ADMIN_SENHA`). Conferir o banco: `GET /api/saude`.
+
+## Conectando ao Amazon Aurora (MySQL) na AWS
+
+O perfil **`aws`** (`application-aws.properties`) lê tudo de variáveis de ambiente, usa SSL e **não inicia sem as senhas**
+(para nunca subir com a senha padrão `123admin`).
+
+### 1. Criar o banco
+1. Console AWS → **RDS → Create database** → **Standard create** → engine **Aurora (MySQL Compatible)** (compatível com MySQL 8).
+2. Template **Dev/Test**; para economizar, **Serverless v2** (mínimo 0,5 ACU) ou uma instância pequena (`db.t3.medium`).
+3. **DB cluster identifier:** `plm` · **Master username:** `admin` · defina uma senha forte e anote.
+4. **Connectivity:** para testar do seu computador, *Public access = Yes*; em produção, *No* e a aplicação roda em uma EC2 da mesma VPC.
+5. **Additional configuration → Initial database name:** `plm`.
+6. Create database e aguarde ficar **Available**.
+
+### 2. Liberar o acesso (Security Group)
+RDS → seu cluster → **Connectivity & security** → clique no Security Group → **Edit inbound rules**:
+
+| Tipo | Porta | Origem |
+|---|---|---|
+| MySQL/Aurora | 3306 | **My IP** (teste local) ou o Security Group da EC2 (produção) |
+
+Nunca use `0.0.0.0/0` na porta 3306. Se o seu IP mudar, atualize a regra.
+
+### 3. Copiar o endpoint
+Na página do cluster, copie o **Writer endpoint**, por exemplo `plm.cluster-abc123.us-east-1.rds.amazonaws.com`.
+
+### 4. Criar o usuário da aplicação (recomendado)
+No MySQL Workbench, conecte no endpoint com o usuário `admin` e **SSL ligado** (aba *SSL* → *Require*) e rode:
+
+```sql
+CREATE DATABASE IF NOT EXISTS plm CHARACTER SET utf8mb4;
+CREATE USER 'plm_app'@'%' IDENTIFIED BY 'TROQUE_POR_UMA_SENHA_FORTE';
+GRANT ALL PRIVILEGES ON plm.* TO 'plm_app'@'%';
+FLUSH PRIVILEGES;
+```
+Não crie tabelas: o sistema as cria sozinho na primeira execução.
+
+### 5. Rodar no Eclipse
+1. **Run → Run Configurations… → Java Application → ProjetoIntegradorApplication**.
+2. Aba **Arguments → VM arguments:** `-Dspring.profiles.active=aws`
+3. Aba **Environment → New…** e adicione:
+
+| Variável | Valor |
+|---|---|
+| `PLM_DB_HOST` | Writer endpoint (passo 3) — **obrigatória** |
+| `PLM_DB_USER` | `plm_app` — **obrigatória** |
+| `PLM_DB_PASSWORD` | senha do passo 4 — **obrigatória** |
+| `PLM_ADMIN_SENHA` | senha do ADM geral — **obrigatória** |
+| `PLM_ADMIN_EMAIL` | e-mail do ADM (padrão `admin@admin`) |
+| `PLM_DB_NAME` | padrão `plm` |
+| `PLM_DB_PORT` | padrão `3306` |
+| `PLM_DB_SSL_MODE` | padrão `REQUIRED` |
+| `PLM_COOKIE_SECURE` | `true` quando o site estiver em HTTPS |
+| `PLM_DDL_AUTO` | `update` (padrão); depois da 1ª execução use `validate` |
+
+4. **Apply → Run.** No console deve aparecer `HikariPool-1 - Start completed` e `Started ProjetoIntegradorApplication`.
+
+### 6. Conferir a conexão
+Abra <http://localhost:8080/api/saude>. Esperado: `{"status":"ok","banco":"MySQL 8.0.x"}`.
+Se vier `503`, a aplicação não alcançou o banco. No Workbench, atualize **Schemas**: devem existir `usuarios`, `registros` e `registro_campos` em `plm`.
+
+### 7. Colocar no ar (EC2)
+1. `mvn clean package -DskipTests` gera `target/projeto_integrador_pml-0.0.1-SNAPSHOT.jar`.
+2. Crie uma **EC2** (Amazon Linux 2023, `t3.small`) na **mesma VPC** do Aurora e instale o Java: `sudo dnf install -y java-17-amazon-corretto`.
+3. No Security Group do banco, troque a origem da porta 3306 pelo **Security Group da EC2**.
+4. Copie o `.jar` para a EC2 e crie `/etc/plm.env` com as variáveis (`CHAVE=valor`, uma por linha).
+5. Rode (ou crie um serviço systemd com `EnvironmentFile=/etc/plm.env`):
+   `java -Dspring.profiles.active=aws -jar projeto_integrador_pml-0.0.1-SNAPSHOT.jar`
+6. Libere a porta 8080 (ou 80/443 via Load Balancer) no Security Group da EC2.
+7. **HTTPS:** coloque um Application Load Balancer com certificado do ACM e defina `PLM_COOKIE_SECURE=true`. O health check pode usar `GET /api/saude`.
+
+### Problemas comuns
+
+| Sintoma | Causa provável |
+|---|---|
+| `Could not resolve placeholder 'PLM_DB_HOST'` (ou `PLM_ADMIN_SENHA`) | Faltou uma variável obrigatória. |
+| `Communications link failure` / timeout | Security Group sem o seu IP, cluster sem *Public access* ou endpoint errado. |
+| `Access denied for user` | Usuário/senha incorretos ou usuário sem `GRANT` no banco `plm`. |
+| `Unknown database 'plm'` | Crie o banco (passo 4); o usuário da aplicação normalmente não pode criá-lo. |
+| Erro de SSL/certificado | Mantenha `PLM_DB_SSL_MODE=REQUIRED`. Para validar o certificado, use o *global-bundle.pem* da AWS com `VERIFY_CA`. |
+| Todos são deslogados ao reiniciar | As sessões ficam em memória; os dados continuam no banco. |
+
+### Boas práticas
+* Não versione senhas (`.env` está no `.gitignore`). Em produção, guarde as credenciais no **AWS Secrets Manager** ou **Parameter Store**.
+* Ative os **backups automáticos** do Aurora e **pare o cluster** quando não estiver usando (cobra por hora).
 
 ## Quem faz o quê
 
