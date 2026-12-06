@@ -53,13 +53,13 @@ public class RegistroController {
 		this.serializador = serializador;
 	}
 
-	/** GET /api/registros : todos os módulos que o usuário pode ver, em um único carregamento. */
+	/** GET /api/registros : os módulos que o usuário pode ver, em um único carregamento. */
 	@GetMapping("/registros")
 	public Map<String, Object> estado(HttpSession session) {
 		Usuario u = auth.exigirLogin(session);
 		Map<String, Object> saida = new LinkedHashMap<>();
 		for (Modulo m : Modulo.values()) {
-			saida.put(m.getChave(), registros.listar(m).stream().map(r -> serializador.registro(r, u)).toList());
+			saida.put(m.getChave(), registros.listarPara(m, u).stream().map(r -> serializador.registro(r, u)).toList());
 		}
 		saida.put("usuarios", u.isAdmin() ? usuarios.listar().stream().map(serializador::usuario).toList() : List.of());
 		saida.put("lixeira", lixeira.listar(u));
@@ -89,7 +89,7 @@ public class RegistroController {
 		return serializador.registro(registros.editar(modulo(modulo), id, corpo, u), u);
 	}
 
-	/** DELETE /api/registros/{modulo}/{id} : envia para a lixeira (somente ADM). */
+	/** DELETE /api/registros/{modulo}/{id} : lixeira (itens reprovados) ou desligamento de usuário. */
 	@DeleteMapping("/registros/{modulo}/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void excluir(@PathVariable String modulo, @PathVariable long id, HttpSession session) {
@@ -109,12 +109,12 @@ public class RegistroController {
 		return serializador.registro(registros.enviarParaAprovacao(modulo(modulo), id, u), u);
 	}
 
-	/** POST /api/registros/{modulo}/{id}/nova-versao : nova versão de receita ou de teste. */
-	@PostMapping("/registros/{modulo}/{id}/nova-versao")
+	/** POST /api/registros/receitas/{id}/nova-versao : nova versão de receita cujo teste foi reprovado. */
+	@PostMapping("/registros/receitas/{id}/nova-versao")
 	@ResponseStatus(HttpStatus.CREATED)
-	public Map<String, Object> novaVersao(@PathVariable String modulo, @PathVariable long id, HttpSession session) {
+	public Map<String, Object> novaVersao(@PathVariable long id, HttpSession session) {
 		Usuario u = auth.exigirLogin(session);
-		return serializador.registro(registros.novaVersao(modulo(modulo), id, u), u);
+		return serializador.registro(registros.novaVersaoDeReceita(id, u), u);
 	}
 
 	/** GET /api/registros/receitas/{id}/arquivo/{tipo} : baixa ingredientes ou modo de preparo. */
@@ -129,20 +129,21 @@ public class RegistroController {
 				.contentType(MediaType.parseMediaType(a.contentType())).body(a.conteudo());
 	}
 
-	/** POST /api/aprovacoes/{id}/decisao : {"status": "Aprovado" | "Reprovado"}. */
+	/** POST /api/aprovacoes/{id}/decisao : {"status": "Aprovado" | "Reprovado", "rejectionReason": "..."}. */
 	@PostMapping("/aprovacoes/{id}/decisao")
 	public Map<String, Object> decidir(@PathVariable long id, @RequestBody Map<String, Object> corpo,
 			HttpSession session) {
 		Usuario u = auth.exigirLogin(session);
-		Registro ap = registros.decidir(id, String.valueOf(corpo.getOrDefault("status", "")), u);
+		Registro ap = registros.decidir(id, String.valueOf(corpo.getOrDefault("status", "")),
+				String.valueOf(corpo.getOrDefault("rejectionReason", "")), u);
 		return serializador.registro(ap, u);
 	}
 
-	/** POST /api/lixeira/{chave}/restaurar */
-	@PostMapping("/lixeira/{chave}/restaurar")
+	/** POST /api/lixeira/{id}/restaurar */
+	@PostMapping("/lixeira/{id}/restaurar")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void restaurar(@PathVariable String chave, HttpSession session) {
-		lixeira.restaurar(chave, auth.exigirLogin(session));
+	public void restaurar(@PathVariable long id, HttpSession session) {
+		lixeira.restaurar(id, auth.exigirLogin(session));
 	}
 
 	/** DELETE /api/lixeira : exclui definitivamente os itens da lixeira. */

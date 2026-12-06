@@ -1,58 +1,68 @@
 # PLM – Gestão Inteligente do Ciclo de Vida de Produtos
 
-Projeto integrador unificado: **front-end** (HTML, CSS, JavaScript) + **back-end** (Java / Spring Boot) + **banco MySQL**,
-conforme a metodologia do relatório. A aplicação inteira roda em um único processo: o Spring Boot serve as páginas
+Projeto integrador: **front-end** (HTML, CSS, JavaScript + Bootstrap) + **back-end** (Java / Spring Boot) + **banco MySQL**
+(local, H2 simulado ou **Amazon Aurora**). Tudo roda em um único processo: o Spring Boot serve as páginas
 (`src/main/resources/static`) e a API REST (`/api/...`).
 
 ## Como executar
 
-1. Instale Java 17+, Maven e MySQL 8.
-2. Ajuste, se necessário, usuário/senha do MySQL (padrão `root` / `root`):
-   `PLM_DB_USER`, `PLM_DB_PASSWORD` (ou edite `src/main/resources/application.properties`).
-   O banco `plm` e as tabelas são criados automaticamente.
-3. `mvn spring-boot:run` e abra <http://localhost:8080>.
-4. Login inicial do ADM geral: **admin@admin / 123admin** (troque com `plm.admin.email` / `plm.admin.senha`
-   no `application.properties` *antes da primeira execução*, ou altere a senha em produção).
+Escolha **um** dos perfis (Eclipse: *Run Configurations → Arguments → VM arguments*):
 
-`mvn test` usa H2 em memória (não precisa de MySQL).
+| Perfil | VM argument | Banco | Guia |
+|---|---|---|---|
+| H2 (teste rápido, sem instalar nada) | `-Dspring.profiles.active=h2` | memória (some ao parar) | — |
+| MySQL local | *(nenhum)* | MySQL em `localhost:3306` (`root`/`root` por padrão) | variáveis `PLM_DB_USER`, `PLM_DB_PASSWORD` |
+| **AWS Aurora/RDS** | `-Dspring.profiles.active=aws` | Aurora MySQL | **`docs/AWS.md`** e `.env.example` |
+
+Depois abra <http://localhost:8080>. Login inicial do ADM geral: **admin@admin / 123admin**
+(no perfil `aws` a senha vem obrigatoriamente de `PLM_ADMIN_SENHA`). Conferir o banco: `GET /api/saude`.
+
+## Quem faz o quê
+
+| Perfil / departamento | Acesso e ações |
+|---|---|
+| **Colaborador P&D** | Cadastra ideias e projetos e envia para aprovação |
+| **Gerente P&D** | Aprova ou reprova ideias e projetos |
+| **Colaborador Produção** | Cadastra produtos e receitas (versões v1, v2…) e **testa** as receitas; envia produtos e testes para aprovação |
+| **Gerente Produção** | Aprova ou reprova produtos e **testes de receita** |
+| **Gerente Compras / Marketing** | Registram a análise de Compras e a de Marketing (concluem sem aprovação) |
+| **ADM geral** | Usuários (criar, trocar perfil/departamento, desligar), liberação final, lixeira; vê todo o fluxo mas não opera as etapas |
+
+Regras principais: cada departamento acessa só as próprias páginas; ninguém aprova o que criou; teste reprovado devolve
+a receita para ajustes e permite criar a próxima versão; teste aprovado trava as versões; produto só vira **Lançado** na
+liberação final. Dados técnicos das receitas (medidas e arquivos) só chegam ao navegador de Produção e do ADM.
 
 ## Mapa: relatório → sistema
 
 | Objetivo do relatório | Onde está |
 |---|---|
-| Digitalizar o funil de inovação (ideias, testes de receita, novos produtos) | Páginas Ideias → Projetos → Produtos → Receitas → Testes → Compras → Marketing → Liberação final |
-| Proteger informações (controle de acesso e permissões) | Perfis Colaborador / Gerente / ADM geral + departamentos, validados no servidor (`Permissoes`); formulação e arquivos de receitas só para Produção, P&D, Qualidade e ADM |
+| Digitalizar o funil de inovação | Ideias → Projetos → Produtos → Receitas → Testes → Compras → Marketing → Liberação final |
+| Proteger informações (acesso e permissões) | Perfis + departamentos validados no servidor (`Permissoes`), dados de receitas restritos |
 | Dashboards com KPIs em tempo real | `pages/dashboard.html` (atualiza a cada 30 s) ← `GET /api/dashboard` |
-| Automatizar aprovações entre departamentos | Fluxo de solicitações em Aprovações; etapas só liberam a seguinte após aprovação |
-| Usabilidade, portabilidade, baixo custo | Interface Bootstrap, um único `.jar`, exportação CSV de cada módulo e dos KPIs |
-| Time-to-market (Carter, 2012) | KPI = dias entre o cadastro da ideia e a liberação final do produto |
+| Automatizar aprovações entre departamentos | Solicitações em Aprovações; cada etapa só libera a seguinte depois de aprovada |
+| Usabilidade, portabilidade, baixo custo | Interface Bootstrap, um único `.jar`, exportação CSV por módulo e dos KPIs |
+| Time-to-market (Carter, 2012) | KPI = dias entre o cadastro da ideia e a liberação final |
 
-## O que mudou ao unir os dois projetos
+## Configurações de segurança (`application.properties`)
 
-* **Back-end (aula 11)** guardava `Produto` e `VersaoReceita` em memória. Agora tudo persiste em MySQL (JPA) e o
-  modelo foi generalizado: `Produto` e `VersaoReceita` viraram os módulos *produtos* e *receitas* da tabela `registros`
-  (campos específicos em `registro_campos`). A numeração automática de versões, a regra "produto finalizado não aceita
-  novas receitas" e o enum `EtapaCiclo` (usado no funil do dashboard) foram mantidos.
-* **Front-end** guardava tudo no `localStorage`. Agora consome a API e a sessão é do servidor (cookie HttpOnly);
-  senhas com PBKDF2.
-* Ajustes para seguir o relatório:
-  * Adicionados **dashboard de KPIs** e **exportação de relatórios (CSV)** – previstos no relatório e inexistentes antes.
-  * O produto só vira **Lançado** na *Liberação final* (antes mudava ao aprovar o teste de Qualidade).
-  * Testes da Qualidade passam a ser aprovados pelo **Gerente de Produção** (antes nenhum perfil conseguia aprová-los e o fluxo travava).
-  * A versão da receita é numerada automaticamente (v1, v2…), não digitada.
-  * Regras de validação do back-end (nome ≥ 3 caracteres, descrição obrigatória) aplicadas às etapas.
-  * Removida a nota "primeiro cadastro vira ADM": o ADM geral é criado pelo servidor.
+* `plm.admin.email` / `plm.admin.senha` – conta do ADM geral criada na primeira execução. **Troque a senha.**
+* `plm.cadastro.permite-gerente` (padrão `true`) – a tela de cadastro deixa escolher o perfil Gerente. Em produção, prefira `false`
+  (então só o ADM cria gerentes).
+* `plm.senha.redefinicao-sem-verificacao` (padrão `false`) – "Esqueci minha senha" sem e-mail de confirmação permitiria trocar
+  a senha de qualquer conta; por isso fica **desligado** (ligado só no perfil `h2`, para demonstrações). Nunca atua no ADM geral.
 
 ## API (resumo)
 
-`POST /api/auth/login|registrar|logout`, `GET /api/auth/me` ·
+`POST /api/auth/login|registrar|redefinir-senha|logout`, `GET /api/auth/me`, `PUT /api/auth/perfil` ·
 `GET /api/registros` · `POST|PUT|DELETE /api/registros/{modulo}[/{id}]` ·
-`POST /api/registros/{modulo}/{id}/enviar-aprovacao` · `POST /api/registros/{modulo}/{id}/nova-versao` ·
-`POST /api/aprovacoes/{id}/decisao` · `POST /api/lixeira/{chave}/restaurar` · `DELETE /api/lixeira` ·
-`GET /api/dashboard` · `GET /api/relatorios/{modulo|dashboard}`
+`POST /api/registros/{modulo}/{id}/enviar-aprovacao` · `POST /api/registros/receitas/{id}/nova-versao` ·
+`POST /api/aprovacoes/{id}/decisao` · `POST /api/lixeira/{id}/restaurar` · `DELETE /api/lixeira` ·
+`GET /api/dashboard` · `GET /api/relatorios/{modulo|dashboard}` · `GET /api/saude`
 
 Módulos: `ideias, projetos, produtos, receitas, testes, compras, marketing, aprovacoes, liberacoes` (e `usuarios` para o ADM).
 
-## Observação
+## Testes
+
+`mvn test` usa H2 em memória (não precisa de MySQL).
 
 `docs/evidencias-aula11/` guarda os prints de teste (Thunder Client) da API antiga `/produtos`, mantidos como histórico.

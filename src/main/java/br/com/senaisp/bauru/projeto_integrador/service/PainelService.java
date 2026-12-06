@@ -154,10 +154,10 @@ public class PainelService {
 				"projectCode:Projeto", "responsible:Responsável", "status:Status", "approvalStatus:Aprovação",
 				"date:Data de criação", "launchDate:Lançamento previsto", "releaseDate:Lançamento real" });
 		COLUNAS.put(Modulo.RECEITAS, new String[] { "code:Código", "productCode:Produto", "productName:Nome do produto",
-				"version:Versão", "measures:Medidas", "observations:Observações", "responsible:Responsável",
-				"status:Status", "approvalStatus:Aprovação", "date:Data de criação" });
+				"version:Versão", "measures:Medidas", "observations:Observações", "rejectionReason:Motivo da reprovação",
+				"responsible:Responsável", "status:Status", "date:Data de criação" });
 		COLUNAS.put(Modulo.TESTES, new String[] { "code:Código", "recipeCode:Receita", "productName:Produto",
-				"version:Versão", "qualityResult:Resultado da Qualidade", "observations:Observações",
+				"version:Versão", "observations:Observações", "rejectionReason:Motivo da reprovação",
 				"responsible:Responsável", "status:Status", "approvalStatus:Aprovação", "date:Data" });
 		COLUNAS.put(Modulo.COMPRAS, new String[] { "code:Código", "productName:Produto", "suppliers:Fornecedores",
 				"materials:Insumos", "costs:Custos", "responsible:Responsável", "status:Status", "date:Data" });
@@ -169,7 +169,7 @@ public class PainelService {
 				"details:Detalhes", "date:Data", "status:Status", "reviewedBy:Decidido por",
 				"reviewedAt:Data da decisão" });
 		COLUNAS.put(Modulo.LIBERACOES, new String[] { "code:Código", "productName:Produto",
-				"recipeLabel:Receita/versão", "quality:Qualidade", "purchases:Compras", "marketing:Marketing",
+				"recipeLabel:Receita/versão", "quality:Teste de receita", "purchases:Compras", "marketing:Marketing",
 				"releaseDecision:Decisão", "justification:Justificativa", "date:Data" });
 	}
 
@@ -191,7 +191,14 @@ public class PainelService {
 				titulos[i] = colunas[i].substring(colunas[i].indexOf(':') + 1);
 			}
 			linha(csv, titulos);
+			if (!Permissoes.podeAcessar(m, quem)) {
+				throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Você não tem acesso a este relatório.");
+			}
+			List<String> aprovaveis = Permissoes.modulosParaAprovar(quem).stream().map(Modulo::getChave).toList();
 			for (Registro r : repository.findByModuloAndExcluidoFalseOrderByIdAsc(m)) {
+				if (m == Modulo.APROVACOES && !aprovaveis.contains(r.campo("sourceModule"))) {
+					continue;
+				}
 				Map<String, Object> mapa = serializador.registro(r, quem);
 				String[] valores = new String[colunas.length];
 				for (int i = 0; i < colunas.length; i++) {

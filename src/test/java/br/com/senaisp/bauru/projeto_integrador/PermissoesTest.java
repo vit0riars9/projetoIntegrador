@@ -1,5 +1,6 @@
 package br.com.senaisp.bauru.projeto_integrador;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,9 +47,30 @@ class PermissoesTest {
 	}
 
 	@Test
-	void qualidadeComprasEMarketingSoGerentesCriam() {
-		assertTrue(Permissoes.podeCriar(Modulo.TESTES, usuario("q@x", Usuario.PERFIL_GERENTE, Regras.DEP_QUALIDADE)));
+	void testeEFeitoPeloColaboradorDeProducaoEComprasSoGerente() {
+		assertTrue(Permissoes.podeCriar(Modulo.TESTES, usuario("p@x", Usuario.PERFIL_COLABORADOR, Regras.DEP_PRODUCAO)));
+		assertFalse(Permissoes.podeCriar(Modulo.TESTES, usuario("g@x", Usuario.PERFIL_GERENTE, Regras.DEP_PRODUCAO)));
+		assertTrue(Permissoes.podeCriar(Modulo.COMPRAS, usuario("c@x", Usuario.PERFIL_GERENTE, Regras.DEP_COMPRAS)));
 		assertFalse(Permissoes.podeCriar(Modulo.COMPRAS, usuario("c@x", Usuario.PERFIL_COLABORADOR, Regras.DEP_COMPRAS)));
+	}
+
+	@Test
+	void cadaDepartamentoAcessaSoAsProprias() {
+		Usuario compras = usuario("c@x", Usuario.PERFIL_GERENTE, Regras.DEP_COMPRAS);
+		assertTrue(Permissoes.podeAcessar(Modulo.COMPRAS, compras));
+		assertFalse(Permissoes.podeAcessar(Modulo.RECEITAS, compras));
+		assertFalse(Permissoes.podeAcessar(Modulo.APROVACOES, compras));
+		assertFalse(Permissoes.podeAcessar(Modulo.LIBERACOES, compras));
+		assertTrue(Permissoes.podeAcessar(Modulo.LIBERACOES, usuario("adm@x", Usuario.PERFIL_ADM, Regras.DEP_ADMINISTRATIVO)));
+	}
+
+	@Test
+	void aprovacoesSoParaGerentesDePedEProducao() {
+		assertTrue(Permissoes.podeAcessar(Modulo.APROVACOES, usuario("g@x", Usuario.PERFIL_GERENTE, Regras.DEP_PED)));
+		assertFalse(Permissoes.podeAcessar(Modulo.APROVACOES, usuario("a@x", Usuario.PERFIL_COLABORADOR, Regras.DEP_PED)));
+		assertEquals(2, Permissoes.modulosParaAprovar(usuario("g@x", Usuario.PERFIL_GERENTE, Regras.DEP_PRODUCAO)).size());
+		assertTrue(Permissoes.modulosParaAprovar(usuario("g@x", Usuario.PERFIL_GERENTE, Regras.DEP_PRODUCAO))
+				.contains(Modulo.TESTES));
 	}
 
 	@Test
@@ -70,9 +92,11 @@ class PermissoesTest {
 	}
 
 	@Test
-	void ninguemAprovaOQueCriou() {
+	void gerenteNaoEnviaParaAprovacaoNemAprovaOQueCriou() {
 		Usuario gerente = usuario("g@x", Usuario.PERFIL_GERENTE, Regras.DEP_PED);
-		Registro origem = registro(Modulo.IDEIAS, "g@x", Regras.DEP_PED, Regras.AGUARDANDO);
+		Registro origem = registro(Modulo.IDEIAS, "g@x", Regras.DEP_PED, Regras.PENDENTE);
+		assertFalse(Permissoes.podeEnviarParaAprovacao(origem, gerente));
+		origem.setAprovacaoStatus(Regras.AGUARDANDO);
 		Registro ap = registro(Modulo.APROVACOES, "g@x", Regras.DEP_PED, Regras.NAO_SE_APLICA);
 		assertFalse(Permissoes.podeRevisar(ap, origem, gerente));
 	}
@@ -83,20 +107,29 @@ class PermissoesTest {
 		Registro origem = registro(Modulo.IDEIAS, "a@x", Regras.DEP_PED, Regras.AGUARDANDO);
 		Registro ap = registro(Modulo.APROVACOES, "a@x", Regras.DEP_PED, Regras.NAO_SE_APLICA);
 		assertTrue(Permissoes.podeRevisar(ap, origem, gerente));
-		Usuario outroDepto = usuario("p@x", Usuario.PERFIL_GERENTE, Regras.DEP_PRODUCAO);
-		assertFalse(Permissoes.podeRevisar(ap, origem, outroDepto));
+		assertFalse(Permissoes.podeRevisar(ap, origem, usuario("p@x", Usuario.PERFIL_GERENTE, Regras.DEP_PRODUCAO)));
 	}
 
 	@Test
-	void testeDaQualidadeEAprovadoPeloGerenteDeProducao() {
-		Registro origem = registro(Modulo.TESTES, "q@x", Regras.DEP_QUALIDADE, Regras.AGUARDANDO);
-		Registro ap = registro(Modulo.APROVACOES, "q@x", Regras.DEP_QUALIDADE, Regras.NAO_SE_APLICA);
-		assertTrue(Permissoes.podeRevisar(ap, origem, usuario("p@x", Usuario.PERFIL_GERENTE, Regras.DEP_PRODUCAO)));
+	void testeEAprovadoPeloGerenteDeProducao() {
+		Registro origem = registro(Modulo.TESTES, "p@x", Regras.DEP_PRODUCAO, Regras.AGUARDANDO);
+		Registro ap = registro(Modulo.APROVACOES, "p@x", Regras.DEP_PRODUCAO, Regras.NAO_SE_APLICA);
+		assertTrue(Permissoes.podeRevisar(ap, origem, usuario("g@x", Usuario.PERFIL_GERENTE, Regras.DEP_PRODUCAO)));
+		assertFalse(Permissoes.podeRevisar(ap, origem, usuario("g@x", Usuario.PERFIL_GERENTE, Regras.DEP_PED)));
 	}
 
 	@Test
-	void formulacaoDeReceitaFicaRestritaAosDepartamentosTecnicos() {
+	void formulacaoDeReceitaFicaRestritaAProducaoEAdm() {
 		assertTrue(Permissoes.veDadosTecnicosDeReceita(usuario("p@x", Usuario.PERFIL_COLABORADOR, Regras.DEP_PRODUCAO)));
 		assertFalse(Permissoes.veDadosTecnicosDeReceita(usuario("m@x", Usuario.PERFIL_GERENTE, Regras.DEP_MARKETING)));
+	}
+
+	@Test
+	void soAdmExcluiItensReprovados() {
+		Usuario adm = usuario("adm@x", Usuario.PERFIL_ADM, Regras.DEP_ADMINISTRATIVO);
+		Registro rej = registro(Modulo.PROJETOS, "a@x", Regras.DEP_PED, Regras.REPROVADO);
+		assertTrue(Permissoes.podeExcluir(rej, adm));
+		assertFalse(Permissoes.podeExcluir(rej, usuario("a@x", Usuario.PERFIL_COLABORADOR, Regras.DEP_PED)));
+		assertFalse(Permissoes.podeExcluir(registro(Modulo.PROJETOS, "a@x", Regras.DEP_PED, Regras.PENDENTE), adm));
 	}
 }

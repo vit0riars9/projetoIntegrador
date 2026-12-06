@@ -52,14 +52,6 @@ public class Usuario {
 	@Column(name = "data_criacao")
 	private LocalDate dataCriacao;
 
-	private boolean excluido;
-
-	@Column(name = "excluido_em")
-	private LocalDate excluidoEm;
-
-	@Column(name = "excluido_por", length = 120)
-	private String excluidoPor;
-
 	public Long getId() { return id; }
 	public void setId(Long id) { this.id = id; }
 
@@ -89,15 +81,6 @@ public class Usuario {
 
 	public LocalDate getDataCriacao() { return dataCriacao; }
 	public void setDataCriacao(LocalDate dataCriacao) { this.dataCriacao = dataCriacao; }
-
-	public boolean isExcluido() { return excluido; }
-	public void setExcluido(boolean excluido) { this.excluido = excluido; }
-
-	public LocalDate getExcluidoEm() { return excluidoEm; }
-	public void setExcluidoEm(LocalDate excluidoEm) { this.excluidoEm = excluidoEm; }
-
-	public String getExcluidoPor() { return excluidoPor; }
-	public void setExcluidoPor(String excluidoPor) { this.excluidoPor = excluidoPor; }
 
 	public boolean isAdmin() { return PERFIL_ADM.equals(perfil); }
 	public boolean isGerente() { return PERFIL_GERENTE.equals(perfil); }

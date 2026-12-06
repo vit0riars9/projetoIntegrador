@@ -31,7 +31,7 @@ public class DadosIniciais implements CommandLineRunner {
 
 	@Override
 	public void run(String... args) {
-		if (usuarios.existsByPerfilAndExcluidoFalse(Usuario.PERFIL_ADM)) {
+		if (usuarios.existsByPerfil(Usuario.PERFIL_ADM)) {
 			return;
 		}
 		Usuario admin = new Usuario();

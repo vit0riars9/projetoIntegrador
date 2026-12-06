@@ -1,5 +1,8 @@
 package br.com.senaisp.bauru.projeto_integrador.service;
 
+import java.util.List;
+import java.util.Set;
+
 import br.com.senaisp.bauru.projeto_integrador.model.Modulo;
 import br.com.senaisp.bauru.projeto_integrador.model.Regras;
 import br.com.senaisp.bauru.projeto_integrador.model.Registro;
@@ -14,6 +17,49 @@ public final class Permissoes {
 	private Permissoes() {
 	}
 
+	// ------------------------------------------------------------------ acesso às páginas
+
+	/**
+	 * Cada departamento acessa só as próprias etapas. Aprovações: gerentes de P&D e Produção.
+	 * Liberação final, usuários e lixeira: somente o ADM geral. O ADM enxerga todo o fluxo.
+	 */
+	public static boolean podeAcessar(Modulo m, Usuario u) {
+		if (u.isAdmin()) {
+			return true;
+		}
+		if (m == Modulo.APROVACOES) {
+			return u.isGerente() && Regras.DEPARTAMENTOS_APROVADORES.contains(u.getDepartamento());
+		}
+		if (m == Modulo.LIBERACOES || m.getDepartamento() == null) {
+			return false;
+		}
+		return m.getDepartamento().equals(u.getDepartamento());
+	}
+
+	/** Módulos de origem cujas solicitações o usuário pode analisar na tela de Aprovações. */
+	public static List<Modulo> modulosParaAprovar(Usuario u) {
+		if (u.isAdmin()) {
+			return List.of(Modulo.IDEIAS, Modulo.PROJETOS, Modulo.PRODUTOS, Modulo.TESTES);
+		}
+		if (!u.isGerente()) {
+			return List.of();
+		}
+		if (Regras.DEP_PED.equals(u.getDepartamento())) {
+			return List.of(Modulo.IDEIAS, Modulo.PROJETOS);
+		}
+		if (Regras.DEP_PRODUCAO.equals(u.getDepartamento())) {
+			return List.of(Modulo.PRODUTOS, Modulo.TESTES);
+		}
+		return List.of();
+	}
+
+	/** Dados técnicos das receitas (medidas e arquivos) só para quem tem acesso à etapa. */
+	public static boolean veDadosTecnicosDeReceita(Usuario u) {
+		return Regras.DEPARTAMENTOS_COM_ACESSO_A_RECEITAS.contains(u.getDepartamento());
+	}
+
+	// ------------------------------------------------------------------ criação e edição
+
 	public static boolean podeCriar(Modulo m, Usuario u) {
 		if (m == Modulo.LIBERACOES) {
 			return u.isAdmin();
@@ -23,6 +69,9 @@ public final class Permissoes {
 		}
 		if (!m.getDepartamento().equals(u.getDepartamento())) {
 			return false;
+		}
+		if (m == Modulo.TESTES) {
+			return !u.isGerente(); // o colaborador de Produção testa; o gerente aprova
 		}
 		return !m.isEspecialista() || u.isGerente();
 	}
@@ -58,7 +107,7 @@ public final class Permissoes {
 		if (Regras.APROVADO.equals(r.getAprovacaoStatus()) || Regras.APROVADO.equals(r.getStatus())) {
 			return false;
 		}
-		if (r.getModulo().isEspecialista() && r.getModulo() != Modulo.TESTES) {
+		if (r.getModulo().isEspecialista()) {
 			return false;
 		}
 		if (travado(r)) {
@@ -67,38 +116,43 @@ public final class Permissoes {
 		return u.getEmail().equalsIgnoreCase(r.getCriadoPorEmail()) || u.isGerente();
 	}
 
+	// ------------------------------------------------------------------ aprovações
+
+	/** Quem cria envia: colaboradores enviam os próprios itens; gerentes e ADM não. */
 	public static boolean podeEnviarParaAprovacao(Registro r, Usuario u) {
-		return r.getModulo().isPassaPorAprovacao() && !ideiaRejeitada(r) && !u.isAdmin()
-				&& (!u.isGerente() || r.getModulo() == Modulo.TESTES) && !travado(r) && !reprovado(r)
-				&& u.getDepartamento().equals(r.getDepartamento())
+		boolean testeJaReprovado = r.getModulo() == Modulo.TESTES && Regras.RECUSADO.equals(r.getStatus());
+		return r.getModulo().isPassaPorAprovacao() && !testeJaReprovado && !ideiaRejeitada(r) && !u.isGerente()
+				&& !u.isAdmin() && !travado(r) && u.getDepartamento().equals(r.getDepartamento())
 				&& u.getEmail().equalsIgnoreCase(r.getCriadoPorEmail());
 	}
 
 	/**
-	 * Quem decide uma aprovação: gerente do mesmo departamento (P&D ou Produção). Os testes da
-	 * Qualidade são revisados pelo gerente de Produção, dona da receita. Ninguém aprova o que criou.
+	 * Quem decide uma aprovação: gerente de P&D (ideias e projetos) ou de Produção (produtos e
+	 * testes). Ninguém aprova o que criou.
 	 */
 	public static boolean podeRevisar(Registro aprovacao, Registro origem, Usuario u) {
-		if (!u.isGerente() || origem.getCriadoPorEmail().equalsIgnoreCase(u.getEmail())) {
+		if (!u.isGerente() || !Regras.DEPARTAMENTOS_APROVADORES.contains(u.getDepartamento())) {
 			return false;
 		}
-		boolean mesmoDepartamento = Regras.DEPARTAMENTOS_APROVADORES.contains(u.getDepartamento())
-				&& u.getDepartamento().equals(aprovacao.getDepartamento());
-		boolean testeRevisadoPelaProducao = origem.getModulo() == Modulo.TESTES
-				&& Regras.DEP_PRODUCAO.equals(u.getDepartamento());
-		return mesmoDepartamento || testeRevisadoPelaProducao;
+		if (origem.getCriadoPorEmail().equalsIgnoreCase(u.getEmail())) {
+			return false;
+		}
+		String dono = origem.getModulo() == Modulo.TESTES ? Regras.DEP_PRODUCAO : aprovacao.getDepartamento();
+		return u.getDepartamento().equals(dono);
 	}
 
-	/** Somente o ADM geral exclui, e apenas ideias recusadas (as demais etapas ficam no histórico). */
+	// ------------------------------------------------------------------ exclusão
+
+	private static final Set<Modulo> EXCLUIVEIS = Set.of(Modulo.IDEIAS, Modulo.PROJETOS, Modulo.PRODUTOS,
+			Modulo.RECEITAS, Modulo.TESTES);
+
+	/** Somente o ADM geral exclui, e apenas itens reprovados (o restante fica no histórico). */
 	public static boolean podeExcluir(Registro r, Usuario u) {
-		return u.isAdmin() && r.getModulo() == Modulo.IDEIAS && reprovado(r);
+		return u.isAdmin() && EXCLUIVEIS.contains(r.getModulo())
+				&& (reprovado(r) || Regras.NECESSITA_AJUSTES.equals(r.getStatus()));
 	}
 
 	public static boolean podeExcluirUsuario(Usuario alvo, Usuario u) {
 		return u.isAdmin() && !alvo.isAdmin() && !alvo.getEmail().equalsIgnoreCase(u.getEmail());
-	}
-
-	public static boolean veDadosTecnicosDeReceita(Usuario u) {
-		return Regras.DEPARTAMENTOS_COM_ACESSO_A_RECEITAS.contains(u.getDepartamento());
 	}
 }

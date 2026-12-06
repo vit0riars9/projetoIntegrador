@@ -5,6 +5,7 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -17,7 +18,7 @@ import br.com.senaisp.bauru.projeto_integrador.service.UsuarioService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
-/** Login, cadastro público, logout e dados da sessão. */
+/** Login, cadastro público, perfil, redefinição de senha, logout e dados da sessão. */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -50,6 +51,13 @@ public class AuthController {
 		return serializador.usuario(usuarios.registrar(corpo));
 	}
 
+	/** "Esqueci minha senha": desativado por padrão (veja plm.senha.redefinicao-sem-verificacao). */
+	@PostMapping("/redefinir-senha")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void redefinirSenha(@RequestBody Map<String, Object> corpo) {
+		usuarios.redefinirSenha(corpo);
+	}
+
 	@PostMapping("/logout")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void logout(HttpSession session) {
@@ -59,5 +67,12 @@ public class AuthController {
 	@GetMapping("/me")
 	public Map<String, Object> me(HttpSession session) {
 		return serializador.usuario(auth.exigirLogin(session));
+	}
+
+	/** Página "Meu perfil": nome de usuário, nome, telefone, e-mail e nova senha (opcional). */
+	@PutMapping("/perfil")
+	public Map<String, Object> perfil(@RequestBody Map<String, Object> corpo, HttpSession session) {
+		Usuario logado = auth.exigirLogin(session);
+		return serializador.usuario(usuarios.atualizarPerfil(logado, corpo));
 	}
 }

@@ -16,11 +16,11 @@ public enum Modulo {
 			"name", "description", "ideaId"),
 	PRODUTOS("produtos", "PRO", "produto", "Produção", true, false, true, EtapaCiclo.IDEIA, "projectId",
 			"name", "description", "projectId", "launchDate"),
-	RECEITAS("receitas", "REC", "receita", "Produção", true, false, true, EtapaCiclo.TESTE_RECEITA, "productId",
+	RECEITAS("receitas", "REC", "receita", "Produção", false, false, true, EtapaCiclo.TESTE_RECEITA, "productId",
 			"measures", "observations", "productId",
 			"ingredientsFileName", "ingredientsFileData", "preparationFileName", "preparationFileData"),
-	TESTES("testes", "TES", "teste", "Qualidade", true, true, true, EtapaCiclo.TESTE_RECEITA, "recipeId",
-			"recipeId", "observations", "qualityResult"),
+	TESTES("testes", "TES", "teste", "Produção", true, false, true, EtapaCiclo.TESTE_RECEITA, "recipeId",
+			"recipeId", "observations"),
 	COMPRAS("compras", "COM", "análise de compras", "Compras", false, true, true, EtapaCiclo.ANALISE_MERCADO, "testId",
 			"testId", "suppliers", "materials", "costs"),
 	MARKETING("marketing", "MKT", "análise de marketing", "Marketing", false, true, true, EtapaCiclo.ANALISE_MERCADO,
@@ -60,7 +60,7 @@ public enum Modulo {
 	/** Departamento responsável por criar registros deste módulo (null = não se aplica). */
 	public String getDepartamento() { return departamento; }
 	public boolean isPassaPorAprovacao() { return passaPorAprovacao; }
-	/** Etapas de Qualidade, Compras e Marketing: somente gerentes criam. */
+	/** Etapas de Compras e Marketing: somente gerentes criam. */
 	public boolean isEspecialista() { return especialista; }
 	public boolean isOperacional() { return operacional; }
 	public EtapaCiclo getEtapa() { return etapa; }

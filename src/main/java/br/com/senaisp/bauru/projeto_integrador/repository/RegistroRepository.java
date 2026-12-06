@@ -3,6 +3,7 @@ package br.com.senaisp.bauru.projeto_integrador.repository;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -30,4 +31,9 @@ public interface RegistroRepository extends JpaRepository<Registro, Long> {
 	long contarPorAprovacao(@Param("modulo") Modulo modulo, @Param("ap") String aprovacao);
 
 	long countByModuloAndExcluidoFalse(Modulo modulo);
+
+	/** Mantém o vínculo "criado por" quando o usuário troca o e-mail no perfil. */
+	@Modifying(clearAutomatically = true, flushAutomatically = true)
+	@Query("update Registro r set r.criadoPorEmail = :novo where lower(r.criadoPorEmail) = lower(:antigo)")
+	int trocarEmailDoCriador(@Param("antigo") String antigo, @Param("novo") String novo);
 }

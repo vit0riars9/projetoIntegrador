@@ -9,13 +9,11 @@ import br.com.senaisp.bauru.projeto_integrador.model.Usuario;
 
 public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
-	Optional<Usuario> findByEmailIgnoreCaseAndExcluidoFalse(String email);
+	Optional<Usuario> findByEmailIgnoreCase(String email);
 
-	boolean existsByEmailIgnoreCaseAndExcluidoFalseOrUsernameIgnoreCaseAndExcluidoFalse(String email, String username);
+	boolean existsByEmailIgnoreCaseOrUsernameIgnoreCase(String email, String username);
 
-	boolean existsByPerfilAndExcluidoFalse(String perfil);
+	boolean existsByPerfil(String perfil);
 
-	List<Usuario> findByExcluidoFalseOrderByIdAsc();
-
-	List<Usuario> findByExcluidoTrueOrderByIdAsc();
+	List<Usuario> findAllByOrderByIdAsc();
 }

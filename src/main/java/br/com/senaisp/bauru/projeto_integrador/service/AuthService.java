@@ -23,7 +23,7 @@ public class AuthService {
 
 	public Usuario autenticar(String email, String senha) {
 		Usuario u = email == null ? null
-				: repository.findByEmailIgnoreCaseAndExcluidoFalse(email.trim()).orElse(null);
+				: repository.findByEmailIgnoreCase(email.trim()).orElse(null);
 		if (u == null || !senhas.confere(senha, u.getSenhaHash())) {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
 					"E-mail ou senha incorretos. Confira os dados ou crie uma conta.");
@@ -36,7 +36,7 @@ public class AuthService {
 		Object id = session == null ? null : session.getAttribute(ATRIBUTO_SESSAO);
 		if (id instanceof Long uid) {
 			Usuario u = repository.findById(uid).orElse(null);
-			if (u != null && !u.isExcluido()) {
+			if (u != null) {
 				return u;
 			}
 		}
